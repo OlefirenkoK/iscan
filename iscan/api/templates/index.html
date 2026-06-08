@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}iscan — document verification{% endblock %}
+{% block content %}
+<div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px;">
+  <div>
+    <h1>iscan</h1>
+    <p class="muted">KYC document verification prototype — upload photos, get an anti-fraud
+    verdict and extracted fields.</p>
+  </div>
+  <a href="/admin" style="white-space:nowrap; padding:8px 14px; background:#1b212b; border:1px solid #2e3543; border-radius:9px; font-size:13px;">⚙ Admin</a>
+</div>
+
+<div class="card">
+  <h2>New verification</h2>
+  <form action="/ui/jobs" method="post" enctype="multipart/form-data">
+    <label for="doc_type">Document type</label>
+    <select id="doc_type" name="doc_type" required>
+      {% for dt in doc_types %}<option value="{{ dt }}">{{ dt }}</option>{% endfor %}
+    </select>
+
+    <label for="country">Country (ISO-2, optional — detected via AI if empty)</label>
+    <input id="country" name="country" placeholder="e.g. UA, BR" maxlength="2" />
+
+    <label for="files">Photos (1..N, up to 10 MB each)</label>
+    <input id="files" name="files" type="file" accept="image/*" multiple required />
+
+    <button type="submit">Verify</button>
+  </form>
+</div>
+
+<h2>Recent jobs</h2>
+<div class="card">
+  {% if jobs %}
+  <table>
+    <tr><th>ID</th><th>Type</th><th>Country</th><th>Status</th><th>Decision</th></tr>
+    {% for j in jobs %}
+    <tr>
+      <td><a href="/jobs/{{ j.id }}">{{ j.id[:8] }}…</a></td>
+      <td>{{ j.doc_type }}</td>
+      <td>{{ j.country or j.detected_country or "—" }}</td>
+      <td><span class="pill {{ j.status }}">{{ j.status }}</span></td>
+      <td>
+        {% if j.anti_fraud %}<span class="pill {{ j.anti_fraud.decision }}">{{ j.anti_fraud.decision }}</span>
+        {% else %}—{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No jobs yet.</p>{% endif %}
+</div>
+
+<h2>Configured templates</h2>
+<div class="card">
+  {% if templates %}
+  <table>
+    <tr><th>Country</th><th>Doc type</th><th>Fields</th><th>Prompt v.</th></tr>
+    {% for t in templates %}
+    <tr>
+      <td>{{ t.country }}</td>
+      <td>{{ t.doc_type }}</td>
+      <td>{{ t.fields | map(attribute='name') | join(', ') }}</td>
+      <td>{{ t.version }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No templates configured.</p>{% endif %}
+</div>
+{% endblock %}

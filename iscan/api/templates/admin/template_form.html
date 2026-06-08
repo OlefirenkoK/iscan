@@ -1,0 +1,122 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ 'New' if is_new else 'Edit' }} template · iscan admin{% endblock %}
+
+{% macro field_row(f) %}
+<tr class="frow">
+  <td><input type="text" name="f_name" value="{{ f.name | default('') }}" placeholder="first_name" required /></td>
+  <td>
+    <select name="f_type">
+      {% for ft in field_types %}
+      <option value="{{ ft }}" {% if f.type | default('string') == ft %}selected{% endif %}>{{ ft }}</option>
+      {% endfor %}
+    </select>
+  </td>
+  <td><input type="text" name="f_label" value="{{ f.label | default('') if f.label is not none else '' }}" placeholder="First name" /></td>
+  <td>
+    <select name="f_required">
+      <option value="true"  {% if f.required | default(true) %}selected{% endif %}>required</option>
+      <option value="false" {% if not f.required | default(true) %}selected{% endif %}>optional</option>
+    </select>
+  </td>
+  <td><input type="text" name="f_options" value="{{ f.options | join(', ') if f.options else '' }}" placeholder="enum values" /></td>
+  <td style="text-align:center;"><button type="button" class="btn danger sm rm" title="Remove field">×</button></td>
+</tr>
+{% endmacro %}
+
+{% block content %}
+<div class="pagehead">
+  <h1>{{ 'New template' if is_new else 'Edit template' }}<span class="sub">Define what fields to extract and which fraud checks to run per (country, document type).</span></h1>
+  <a href="/admin" class="btn ghost sm">← Back</a>
+</div>
+
+<form method="post" action="/admin/templates">
+  <div class="card">
+    <h2>Identity</h2>
+    <div class="grid two">
+      <div class="field">
+        <label>Country <span class="hint">— ISO 3166-1 alpha-2</span></label>
+        <input type="text" name="country" maxlength="2" style="text-transform:uppercase;"
+               value="{{ template.country if template else '' }}" placeholder="UA" required
+               {% if not is_new %}readonly{% endif %} />
+        {% if not is_new %}<div class="hint" style="margin-top:6px;">Key fields are locked while editing. Delete and recreate to re-key.</div>{% endif %}
+      </div>
+      <div class="field">
+        <label>Document type</label>
+        <select name="doc_type" {% if not is_new %}disabled{% endif %}>
+          {% for dt in doc_types %}
+          <option value="{{ dt }}" {% if template and template.doc_type == dt %}selected{% endif %}>{{ dt }}</option>
+          {% endfor %}
+        </select>
+        {% if not is_new %}<input type="hidden" name="doc_type" value="{{ template.doc_type }}" />{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Extraction prompt</h2>
+    <div class="field">
+      <textarea name="prompt" placeholder="This is a Ukrainian passport. Extract the holder's name and passport number." required>{{ template.prompt if template else '' }}</textarea>
+      <div class="hint" style="margin-top:6px;">The field list, JSON-format rules and date normalisation are appended automatically.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Anti-fraud levels</h2>
+    <div style="display:flex; gap:18px; flex-wrap:wrap;">
+      {% for lv in fraud_levels %}
+      <label class="switch">
+        <input type="checkbox" name="fraud_levels" value="{{ lv }}"
+               {% if not template or lv in template.enabled_fraud_levels %}checked{% endif %} />
+        <span class="track"></span><span class="lbl">{{ lv }}</span>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+      <h2 style="margin:0;">Fields to extract</h2>
+      <button type="button" id="add-field" class="btn ghost sm">+ Add field</button>
+    </div>
+    <div class="divline"></div>
+    <table id="fields-table">
+      <thead><tr><th style="width:24%;">Name (JSON key)</th><th style="width:15%;">Type</th><th style="width:23%;">Label</th><th style="width:15%;">Requirement</th><th>Enum options</th><th></th></tr></thead>
+      <tbody id="fields-body">
+        {% if template and template.fields %}
+          {% for f in template.fields %}{{ field_row(f) }}{% endfor %}
+        {% else %}
+          {{ field_row({}) }}
+        {% endif %}
+      </tbody>
+    </table>
+    <div class="hint" style="margin-top:10px;">Enum options apply only to <code>enum</code> fields — comma-separated allowed values.</div>
+  </div>
+
+  <div class="actions">
+    <button type="submit" class="btn primary">{{ 'Create template' if is_new else 'Save changes' }}</button>
+    <a href="/admin" class="btn ghost">Cancel</a>
+  </div>
+</form>
+
+<template id="row-tpl">{{ field_row({}) }}</template>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const body = document.getElementById('fields-body');
+  const tpl = document.getElementById('row-tpl');
+
+  document.getElementById('add-field').addEventListener('click', () => {
+    const row = tpl.content.cloneNode(true);
+    body.appendChild(row);
+  });
+
+  body.addEventListener('click', (e) => {
+    if (e.target.classList.contains('rm')) {
+      const rows = body.querySelectorAll('.frow');
+      if (rows.length > 1) e.target.closest('tr').remove();
+      else e.target.closest('tr').querySelectorAll('input').forEach(i => i.value = '');
+    }
+  });
+</script>
+{% endblock %}

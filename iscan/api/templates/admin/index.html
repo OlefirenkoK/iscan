@@ -1,0 +1,167 @@
+{% extends "admin/layout.html" %}
+{% block title %}Dashboard · iscan admin{% endblock %}
+{% block nav_dash %}active{% endblock %}
+
+{% macro ovr(name) %}{% if name in overridden %}<span class="badge-ovr">overridden</span>{% endif %}{% endmacro %}
+
+{% block content %}
+<div class="pagehead">
+  <h1>Dashboard<span class="sub">Configure providers, anti-fraud thresholds and extraction templates.</span></h1>
+</div>
+
+<!-- ---- status tiles ---- -->
+<div class="grid cols" style="margin-bottom:18px;">
+  <div class="stat">
+    <div class="k">Provider mode</div>
+    <div class="v small">
+      {% if provider_status.mode == 'mock' %}<span class="pill mock"><span class="dot"></span>mock</span>
+      {% else %}<span class="pill live"><span class="dot"></span>live</span>{% endif %}
+    </div>
+  </div>
+  <div class="stat">
+    <div class="k">Active providers</div>
+    <div class="v small">
+      {% if provider_status.active %}{{ provider_status.active | join(' → ') }}
+      {% else %}<span class="muted">none configured</span>{% endif %}
+    </div>
+  </div>
+  <div class="stat">
+    <div class="k">Templates</div>
+    <div class="v">{{ template_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="k">Approve / Review</div>
+    <div class="v small">{{ "%.2f"|format(settings.approve_threshold) }} / {{ "%.2f"|format(settings.review_threshold) }}</div>
+  </div>
+  <div class="stat">
+    <div class="k">Tokens spent</div>
+    <div class="v">{{ "{:,}".format(usage.total_tokens) }}</div>
+  </div>
+  <div class="stat">
+    <div class="k">Est. cost</div>
+    <div class="v">${{ "%.4f"|format(usage.total_cost_usd) }}</div>
+  </div>
+</div>
+
+<div style="margin:-8px 0 18px;"><a href="/admin/usage" class="muted">View token usage &amp; spend per request →</a></div>
+
+<!-- ---- settings ---- -->
+<form method="post" action="/admin/settings">
+  <div class="card">
+    <h2>AI providers</h2>
+    <div class="field">
+      <label class="switch">
+        <input type="checkbox" name="use_mock" {% if settings.use_mock %}checked{% endif %} />
+        <span class="track"></span>
+        <span class="lbl">Use mock provider {{ ovr('use_mock') }}</span>
+      </label>
+      <div class="hint" style="margin-top:7px;">No API keys required — returns canned results. Great for local demos.</div>
+    </div>
+
+    <div class="field">
+      <label>Provider fallback order {{ ovr('provider_order') }}</label>
+      <input type="text" name="provider_order" value="{{ settings.provider_order }}" placeholder="openai, gemini" />
+      <div class="hint" style="margin-top:6px;">Comma-separated. The chain tries each in turn, falling back on failure.</div>
+    </div>
+
+    <div class="grid two">
+      <div class="field">
+        <label>OpenAI model {{ ovr('openai_model') }}</label>
+        <input type="text" name="openai_model" value="{{ settings.openai_model }}" placeholder="gpt-4o" />
+      </div>
+      <div class="field">
+        <label>Gemini model {{ ovr('gemini_model') }}</label>
+        <input type="text" name="gemini_model" value="{{ settings.gemini_model }}" placeholder="gemini-1.5-flash" />
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="field">
+        <label>OpenAI API key {{ ovr('openai_api_key') }}
+          {% if provider_status.openai_key %}<span class="pill on sm" style="margin-left:6px;">set</span>{% else %}<span class="pill off sm" style="margin-left:6px;">unset</span>{% endif %}
+        </label>
+        <input type="password" name="openai_api_key" autocomplete="off"
+               placeholder="{% if settings.openai_api_key %}{{ settings.openai_api_key }} — leave blank to keep{% else %}sk-…{% endif %}" />
+      </div>
+      <div class="field">
+        <label>Google API key {{ ovr('google_api_key') }}
+          {% if provider_status.gemini_key %}<span class="pill on sm" style="margin-left:6px;">set</span>{% else %}<span class="pill off sm" style="margin-left:6px;">unset</span>{% endif %}
+        </label>
+        <input type="password" name="google_api_key" autocomplete="off"
+               placeholder="{% if settings.google_api_key %}{{ settings.google_api_key }} — leave blank to keep{% else %}AIza…{% endif %}" />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Anti-fraud thresholds</h2>
+    <div class="grid two">
+      <div class="field">
+        <label>Approve threshold {{ ovr('approve_threshold') }} <span class="hint">— score ≥ this ⇒ approve</span></label>
+        <div class="range-row">
+          <input type="range" min="0" max="1" step="0.01" name="approve_threshold"
+                 value="{{ settings.approve_threshold }}" oninput="this.nextElementSibling.textContent=(+this.value).toFixed(2)" />
+          <span class="range-val">{{ "%.2f"|format(settings.approve_threshold) }}</span>
+        </div>
+      </div>
+      <div class="field">
+        <label>Review threshold {{ ovr('review_threshold') }} <span class="hint">— score ≥ this ⇒ review</span></label>
+        <div class="range-row">
+          <input type="range" min="0" max="1" step="0.01" name="review_threshold"
+                 value="{{ settings.review_threshold }}" oninput="this.nextElementSibling.textContent=(+this.value).toFixed(2)" />
+          <span class="range-val">{{ "%.2f"|format(settings.review_threshold) }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:4px;">Below the review threshold a document is rejected. Low-quality images always ask for a retake.</div>
+  </div>
+
+  <div class="card tight">
+    <h2>Worker</h2>
+    <div class="field" style="max-width:280px;">
+      <label>Poll interval (seconds) {{ ovr('poll_interval_seconds') }}</label>
+      <input type="number" min="1" name="poll_interval_seconds" value="{{ settings.poll_interval_seconds }}" />
+      <div class="hint" style="margin-top:6px;">Applied live — the background job is rescheduled on save.</div>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn primary">Save settings</button>
+      <button type="submit" class="btn ghost" formaction="/admin/settings/reset" formnovalidate>Reset to .env defaults</button>
+      <span class="hint">Overrides are stored in Mongo and layered over <code>.env</code>.</span>
+    </div>
+  </div>
+</form>
+
+<!-- ---- templates ---- -->
+<div class="card">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+    <h2 style="margin:0;">Extraction templates</h2>
+    <a href="/admin/templates/new" class="btn primary sm">+ New template</a>
+  </div>
+  <div class="divline"></div>
+  {% if templates %}
+  <table>
+    <thead><tr><th>Country</th><th>Doc type</th><th>Fields</th><th>Fraud levels</th><th>Ver.</th><th></th></tr></thead>
+    <tbody>
+    {% for t in templates %}
+    <tr>
+      <td><strong>{{ t.country }}</strong></td>
+      <td>{{ t.doc_type }}</td>
+      <td class="muted">{{ t.fields | map(attribute='name') | join(', ') }}</td>
+      <td>{% for lv in t.enabled_fraud_levels %}<span class="pill neutral sm">{{ lv }}</span> {% endfor %}</td>
+      <td>v{{ t.version }}</td>
+      <td style="text-align:right; white-space:nowrap;">
+        <a href="/admin/templates/{{ t.country }}/{{ t.doc_type }}/edit" class="btn ghost sm">Edit</a>
+        <form method="post" action="/admin/templates/{{ t.country }}/{{ t.doc_type }}/delete" style="display:inline;"
+              onsubmit="return confirm('Delete template {{ t.country }} / {{ t.doc_type }}?');">
+          <button class="btn danger sm" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">No templates yet. <a href="/admin/templates/new">Create the first one →</a></div>
+  {% endif %}
+</div>
+{% endblock %}

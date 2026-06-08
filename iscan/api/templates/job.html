@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}job {{ job_id[:8] }} — iscan{% endblock %}
+{% block head %}
+  {% if not job or job.status in ["pending", "processing"] %}
+  <meta http-equiv="refresh" content="2" />
+  {% endif %}
+{% endblock %}
+{% block content %}
+{% if not job %}
+  <h1>Job not found</h1>
+{% else %}
+<h1>Verification {{ job.id[:8] }}…</h1>
+<p>
+  <span class="pill {{ job.status }}">{{ job.status }}</span>
+  &nbsp;<span class="muted">{{ job.doc_type }} ·
+  {{ job.country or job.detected_country or "country: detecting…" }}</span>
+</p>
+{% if job.status in ["pending", "processing"] %}
+  <p class="muted">Processing… this page auto-refreshes.</p>
+{% endif %}
+{% if job.error %}
+  <div class="card"><h2>Error</h2><p class="reject">{{ job.error }}</p></div>
+{% endif %}
+
+{% if job.anti_fraud %}
+<div class="card">
+  <h2>Anti-fraud</h2>
+  <p>
+    Decision: <span class="pill {{ job.anti_fraud.decision }}">{{ job.anti_fraud.decision }}</span>
+    &nbsp; Score: <strong>{{ "%.2f"|format(job.anti_fraud.score) }}</strong>
+  </p>
+  {% if job.anti_fraud.reasons %}
+  <ul>{% for r in job.anti_fraud.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if job.anti_fraud.levels %}
+  <table>
+    <tr><th>Level</th><th>Score</th><th>Decision</th><th>Issue</th></tr>
+    {% for lv in job.anti_fraud.levels %}
+    <tr>
+      <td>{{ lv.name }}</td>
+      <td>{{ "%.2f"|format(lv.score) }}</td>
+      <td><span class="pill {{ lv.decision }}">{{ lv.decision }}</span></td>
+      <td>{{ lv.issue_type }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if job.extraction and job.extraction.fields %}
+<div class="card">
+  <h2>Extracted data <span class="muted">(prompt v{{ job.extraction.template_version }})</span></h2>
+  <table>
+    <tr><th>Field</th><th>Value</th><th>Confidence</th></tr>
+    {% for name, fv in job.extraction.fields.items() %}
+    <tr>
+      <td>{{ name }}</td>
+      <td>{% if fv.value is none %}<span class="muted">null</span>{% else %}{{ fv.value }}{% endif %}</td>
+      <td>{% if fv.confidence is not none %}{{ "%.2f"|format(fv.confidence) }}{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% if job.ai_calls %}
+<div class="card">
+  <h2>AI calls (audit)</h2>
+  <p class="muted">
+    Total: <strong>{{ "{:,}".format(job.total_tokens or 0) }}</strong> tokens ·
+    <strong>${{ "%.4f"|format(job.total_cost_usd or 0) }}</strong> est.
+  </p>
+  <table>
+    <tr><th>Purpose</th><th>Provider</th><th>Model</th><th>ms</th><th>In</th><th>Out</th><th>Tokens</th><th>Cost</th><th>Error</th></tr>
+    {% for c in job.ai_calls %}
+    <tr>
+      <td>{{ c.purpose }}</td>
+      <td>{{ c.provider }}</td>
+      <td>{{ c.model }}</td>
+      <td>{{ c.duration_ms }}</td>
+      <td>{% if c.input_tokens is not none %}{{ c.input_tokens }}{% else %}—{% endif %}</td>
+      <td>{% if c.output_tokens is not none %}{{ c.output_tokens }}{% else %}—{% endif %}</td>
+      <td>{% if c.total_tokens is not none %}{{ c.total_tokens }}{% else %}—{% endif %}</td>
+      <td>{% if c.cost_usd is not none %}${{ "%.4f"|format(c.cost_usd) }}{% else %}—{% endif %}</td>
+      <td>{% if c.error %}<span class="reject">{{ c.error }}</span>{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<p><a href="/api/jobs/{{ job.id }}">raw JSON</a></p>
+{% endif %}
+{% endblock %}
